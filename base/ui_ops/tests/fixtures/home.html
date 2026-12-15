@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>首页</title>
+</head>
+<body>
+  <h1 id="title">首页</h1>
+  <p id="who">未登录</p>
+
+  <script>
+    var user = window.localStorage.getItem('phase3_user');
+    document.getElementById('who').textContent = user ? ('当前身份：' + user) : '未登录';
+  </script>
+</body>
+</html>

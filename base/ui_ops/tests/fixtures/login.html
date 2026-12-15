@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>登录页</title>
+</head>
+<body>
+  <h1 id="title">登录</h1>
+  <form id="login_form">
+    <label for="username">用户名</label>
+    <input id="username" type="text" placeholder="用户名">
+    <label for="password">密码</label>
+    <input id="password" type="password" placeholder="密码">
+    <button id="submit" type="button">登录</button>
+  </form>
+  <span id="error"></span>
+
+  <script>
+    // 登录契约的夹具实现：把身份写进 localStorage（同一 context 的标签共享，
+    // 不同 context 互相隔离——这正是 scope.new_page() 与 scope.new_scope() 的差别）。
+    document.getElementById('submit').addEventListener('click', function () {
+      var user = document.getElementById('username').value;
+      var pwd = document.getElementById('password').value;
+      if (!user || !pwd) {
+        document.getElementById('error').textContent = '用户名或密码为空';
+        return;
+      }
+      window.localStorage.setItem('phase3_user', user);
+      setTimeout(function () { window.location.href = 'home.html'; }, 100);
+    });
+  </script>
+</body>
+</html>

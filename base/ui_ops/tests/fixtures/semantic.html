@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>语义定位夹具</title>
+</head>
+<body>
+<h1 id="title">语义定位夹具</h1>
+
+<!-- alt_text：图片按钮（图标按钮的无障碍名通常写在 alt 上） -->
+<img id="icon_upload" alt="上传文件" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+<img id="icon_download" alt="下载" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+
+<!-- title：tooltip 图标按钮（用 title 属性给出说明） -->
+<button id="tip_save" title="保存草稿">💾</button>
+<button id="tip_delete" title="删除">🗑</button>
+
+<!-- 对照：同一个 title 值出现两次，用于验证默认严格（多匹配报错） -->
+<button id="dup_a" title="重复提示">A</button>
+<button id="dup_b" title="重复提示">B</button>
+
+<!-- 供否定形断言用的元素 -->
+<div id="present">这段文本里有「错误」两个字</div>
+<div id="absent_marker">正常</div>
+<input id="cb_unchecked" type="checkbox">
+<input id="cb_checked" type="checkbox" checked>
+<input id="inp_disabled" type="text" disabled value="只读值">
+<span id="empty_span"></span>
+<span id="nonempty_span">有内容</span>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>不可交互元素夹具</title>
+  <style>
+    .box { width: 80px; height: 30px; margin: 4px 0; background: #eee; border: 1px solid #999; }
+    #hidden { display: none; }
+    /* 遮罩用**固定的绝对定位坐标**只罩住 #covered。
+       刻意不用「相对容器的百分比」：那会因字体/行高差异溢出到 #normal 上，
+       而本夹具需要一个确定能点的对照组。 */
+    #covered { position: absolute; top: 120px; left: 8px; }
+    #mask {
+      position: absolute;
+      top: 118px;
+      left: 6px;
+      width: 100px;
+      height: 40px;
+      background: rgba(0, 0, 0, 0.3);
+    }
+    /* 对照组放到远离遮罩的地方 */
+    #normal_host { position: absolute; top: 260px; left: 8px; }
+  </style>
+</head>
+<body>
+  <h1 id="title">不可交互元素夹具</h1>
+
+  <!-- 元素存在但不可见 -->
+  <div id="hidden" class="box">不可见</div>
+
+  <!-- 元素存在但被禁用 -->
+  <button id="disabled" class="box" disabled>被禁用</button>
+
+  <!-- 元素存在、可见、可用，但被遮罩精确盖住 -->
+  <div id="covered" class="box">被盖住</div>
+  <div id="mask"></div>
+
+  <!-- 对照组：正常可点（位置远离遮罩） -->
+  <div id="normal_host">
+    <button id="normal" class="box">正常按钮</button>
+    <span id="normal_state">idle</span>
+  </div>
+
+  <script>
+    document.getElementById('normal').addEventListener('click', function () {
+      document.getElementById('normal_state').textContent = 'clicked';
+    });
+  </script>
+</body>
+</html>

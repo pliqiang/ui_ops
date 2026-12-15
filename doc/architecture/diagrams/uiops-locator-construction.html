@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ui_ops · 定位器构造与解析全链路</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-paper-2: #ececec;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-soft:    #7a8399;
+      --color-rule:    rgba(45,49,66,0.12);
+      --color-accent:  #eb6c36;
+      --color-link:    #2e5aa8;
+      --font-sans:   'Geist', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif:  'Instrument Serif', 'Noto Serif SC', 'Times New Roman', serif;
+      --font-mono:   'Geist Mono', 'Noto Sans Mono CJK SC', ui-monospace, Menlo, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      min-height: 100vh;
+      padding: 3rem 2rem;
+      color: var(--color-ink);
+    }
+    .container { max-width: 1560px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-eyebrow {
+      font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500;
+      letter-spacing: 0.18em; text-transform: uppercase;
+      color: var(--color-muted); margin-bottom: 0.75rem;
+    }
+    h1 {
+      font-family: var(--font-serif); font-size: clamp(1.75rem, 3vw + 1rem, 2.5rem);
+      font-weight: 400; letter-spacing: -0.02em; line-height: 1.1; margin-bottom: 0.5rem;
+    }
+    .subtitle {
+      font-size: 0.95rem; line-height: 1.6; color: var(--color-muted); max-width: 92ch;
+    }
+    .subtitle code { font-family: var(--font-mono); font-size: 0.92em; color: var(--color-ink); }
+    .diagram-container { overflow-x: auto; }
+    svg { width: 100%; min-width: 1440px; display: block; }
+
+    .cards { display: grid; grid-template-columns: 1.1fr 1fr 0.9fr; gap: 1rem; margin-top: 1.75rem; }
+    @media (max-width: 900px) { .cards { grid-template-columns: 1fr; } }
+    .card { background: #fff; border-radius: 6px; border: 1px solid var(--color-rule); padding: 1.25rem; }
+    .card .eyebrow {
+      font-family: var(--font-mono); font-size: 0.55rem; letter-spacing: 0.18em;
+      text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.6rem;
+    }
+    .card-header {
+      display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.875rem;
+      padding-bottom: 0.875rem; border-bottom: 1px solid rgba(45,49,66,0.08);
+    }
+    .card-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.ink   { background: var(--color-ink); }
+    .card-dot.muted { background: var(--color-muted); }
+    .card-dot.coral { background: var(--color-accent); }
+    .card h3 { font-size: 0.875rem; font-weight: 600; }
+    .card ul, .card p { color: var(--color-muted); font-size: 0.8125rem; line-height: 1.6; list-style: none; }
+    .card li { margin-bottom: 0.35rem; padding-left: 0.875rem; position: relative; }
+    .card li::before { content: '—'; position: absolute; left: 0; color: rgba(45,49,66,0.25); font-size: 0.75rem; }
+    .card code { font-family: var(--font-mono); font-size: 0.9em; color: var(--color-ink); }
+    .footer {
+      margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid rgba(45,49,66,0.10);
+      font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.06em;
+      color: var(--color-soft); display: flex; justify-content: space-between;
+      flex-wrap: wrap; gap: 0.5rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <div class="header">
+      <p class="header-eyebrow">ui_ops · ui/locator.py 构造与解析全链路</p>
+      <h1>定位器构造逻辑 · 从一行声明到引擎 Locator</h1>
+      <p class="subtitle">
+        从业务类体里的一行 <code>account = L.css(...)</code> 开始，到<strong>运行时真正去页面上找元素</strong>为止，
+        中间每一个对象、每一次调用都不省略：<code>Locator</code> 的声明期与落位、<code>Frame</code> 的共享链、
+        <code>TargetSpec.owner</code> 的构造期约束<code>_inside</code> 被调用，以及 <code>SelectorSpec</code> /
+        <code>SelectorArg</code> / <code>FrameLoader</code> / <code>FindStep</code> / <code>IndexStep</code> 各自回答哪个问题。
+      </p>
+    </div>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1520 1500" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="locator-build-title locator-build-desc">
+        <title id="locator-build-title">ui_ops 定位器构造与解析全链路（L.css → Frame._inside → _make → Element.resolve → adapter.resolve → 引擎 Locator）</title>
+        <desc id="locator-build-desc">
+          定位器从声明到解析的完整链路图：业务类体的 L.css / Frame.css 声明进入 Locator 的类方法构造区，
+          8 个构造器把表达式包成 SelectorSpec 再交给 _make 用 cls 间接实例化 Locator；Frame 通过 _inside 复用
+          同一个 _derive 追加 FrameSpec 帧链；随后 Locator.__get__ 把纯数据变成 Element 或 ElementList，
+          运行时 Element._resolve 依次调用 TargetSpec.owner_of 校验归属、adapter.resolve 逐层展开帧链与步骤、
+          build 按 SelectorSpec 类型选择引擎定位 API，最终得到 Playwright 原生 Locator 并把失败翻译成框架异常。
+        </desc>
+        <defs>
+          <marker id="loc-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+          </marker>
+          <marker id="loc-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#eb6c36"/>
+          </marker>
+          <marker id="loc-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+          </marker>
+          <marker id="loc-open" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+            <path d="M0,0 L9,4 L0,8" fill="none" stroke="#4f5d75" stroke-width="1"/>
+          </marker>
+          <marker id="loc-diamond-hollow" markerWidth="18" markerHeight="10" refX="0" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+            <polygon points="0 5, 9 0, 18 5, 9 10" fill="#f5f5f5" stroke="#2d3142" stroke-width="1"/>
+          </marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- ══════════════ ZONES (bg) ══════════════ -->
+        <rect x="36" y="60" width="1448" height="260" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="52" y="64" width="204" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="154" y="73" fill="rgba(45,49,66,0.40)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">① 声明期 · ui_ops/ui/locator.py</text>
+
+        <rect x="36" y="832" width="1448" height="360" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="52" y="836" width="190" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="147" y="845" fill="rgba(45,49,66,0.40)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">② 运行期 · 解析与落位</text>
+
+        <rect x="36" y="1224" width="1448" height="196" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="52" y="1228" width="230" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="167" y="1237" fill="rgba(45,49,66,0.40)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">③ 机械解析 · adapter/locator.py → 引擎</text>
+
+        <!-- ══════════════ ARROWS ══════════════ -->
+        <!-- 1 declare → _make -->
+        <path d="M 180,172 V 224" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loc-arrow)"/>
+        <rect x="106" y="188" width="148" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="180" y="197" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">return cls._make(spec)</text>
+
+        <!-- 2 spec-in → css -->
+        <path d="M 552,316 V 272" fill="none" stroke="#2e5aa8" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#loc-arrow-link)"/>
+        <rect x="470" y="288" width="164" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="552" y="297" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">TargetSpec(selector=…)</text>
+
+        <!-- 3 TargetSpec → cls(_spec)  (symmetric two-bend elbow) -->
+        <path d="M 636,444 H 786 Q 794,444 794,452 V 466 Q 794,474 802,474 H 936" fill="none" stroke="#eb6c36" stroke-width="1.2" marker-end="url(#loc-arrow-accent)"/>
+        <rect x="766" y="420" width="112" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="822" y="429" fill="#eb6c36" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">cls(spec)</text>
+
+        <!-- 4 _make → new Locator -->
+        <path d="M 1020,552 V 580" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loc-arrow)"/>
+        <rect x="948" y="560" width="144" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="1020" y="569" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">self._spec = spec</text>
+
+        <!-- 5 cls → _make (muted, routed right) -->
+        <path d="M 1248,160 H 1412 Q 1420,160 1420,168 V 520 Q 1420,528 1412,528 H 1240" fill="none" stroke="#7a8399" stroke-width="1" stroke-dasharray="4,3" marker-start="url(#loc-open)"/>
+        <rect x="1354" y="392" width="120" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="1414" y="401" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">cls ← 类型实参</text>
+
+        <!-- 6 Frame in → _inside  (owns) -->
+        <path d="M 180,316 V 396" fill="none" stroke="#4f5d75" stroke-width="1" marker-start="url(#loc-diamond-hollow)"/>
+        <rect x="96" y="348" width="112" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="152" y="357" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">frame_chain</text>
+
+        <!-- 6b Frame → Frame.frame(parent=)  (composition, shares the same arrowhead point) -->
+        <path d="M 540,316 V 396" fill="none" stroke="#4f5d75" stroke-width="1" marker-start="url(#loc-diamond-hollow)"/>
+        <rect x="468" y="348" width="152" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="544" y="357" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">parent = 外层 Frame</text>
+
+        <!-- 7 _inside → _derive -->
+        <path d="M 370,444 H 700" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loc-arrow)"/>
+        <rect x="474" y="432" width="122" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="535" y="441" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">locator._derive(…)</text>
+
+        <!-- 8 _derive → spec.with_ (owner 约束在此触发) -->
+        <path d="M 960,664 H 346 Q 338,664 338,656 V 620 Q 338,612 330,612 H 226 V 580" fill="none" stroke="#2e5aa8" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#loc-arrow-link)"/>
+        <rect x="284" y="648" width="176" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="372" y="657" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">with_() · owner 约束触发</text>
+
+        <!-- 9 _derive → 新 Locator 实例 -->
+        <path d="M 1064,664 V 696" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loc-arrow)"/>
+        <rect x="992" y="676" width="144" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="1064" y="685" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">derived._attr 继承</text>
+
+        <!-- 10 Locator → __set_name__ -->
+        <path d="M 1254,832 V 792" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loc-arrow)"/>
+        <rect x="1176" y="788" width="156" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="1254" y="797" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">spec.with_(attr=name)</text>
+
+        <!-- 11 实例访问 → __get__ -->
+        <path d="M 712,930 H 1150" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loc-arrow)"/>
+        <rect x="878" y="918" width="104" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="930" y="927" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">view is not None</text>
+
+        <!-- 12 __get__ → ElementList (many) -->
+        <path d="M 1370,972 H 1440 Q 1448,972 1448,980 V 1064 Q 1448,1072 1440,1072 H 1198" fill="none" stroke="#2e5aa8" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#loc-arrow-link)"/>
+        <rect x="1338" y="1012" width="96" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="1386" y="1021" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">many=True</text>
+
+        <!-- 13 Element → _resolve -->
+        <path d="M 180,1120 V 1176" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loc-arrow)"/>
+        <rect x="96" y="1132" width="168" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="180" y="1141" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">self._scope.page → raw</text>
+
+        <!-- 14 _resolve → adapter.resolve -->
+        <path d="M 220,1332 V 1400" fill="none" stroke="#eb6c36" stroke-width="1.2" marker-end="url(#loc-arrow-accent)"/>
+        <rect x="92" y="1344" width="256" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="220" y="1353" fill="#eb6c36" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">locator_module.resolve(page.raw, spec)</text>
+
+        <!-- 15 resolve → build -->
+        <path d="M 378,1452 H 668" fill="none" stroke="#eb6c36" stroke-width="1.2" marker-end="url(#loc-arrow-accent)"/>
+        <rect x="452" y="1440" width="140" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="522" y="1449" fill="#eb6c36" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">node = build(node, …)</text>
+
+        <!-- 16 Spec → build -->
+        <path d="M 812,1332 V 1400" fill="none" stroke="#2e5aa8" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#loc-arrow-link)"/>
+        <rect x="690" y="1344" width="244" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="812" y="1353" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">按 selector.kind 分支</text>
+
+        <!-- 17 Steps → apply_step -->
+        <path d="M 1000,1332 V 1400" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loc-arrow)"/>
+        <rect x="936" y="1344" width="128" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="1000" y="1353" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">依序复合</text>
+
+        <!-- 18 build → 引擎 API -->
+        <path d="M 812,1452 V 1500 M 812,1452 H 1330" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loc-arrow)"/>
+        <rect x="1010" y="1440" width="120" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="1070" y="1449" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">api: locator() / get_by_*()</text>
+
+        <!-- ══════════════ NODE BOXES ══════════════ -->
+
+        <!-- [1] 业务类体 -->
+        <rect x="64" y="92" width="232" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="64" y="92" width="232" height="80" rx="6" fill="rgba(79,93,117,0.10)" stroke="#7a8399" stroke-width="1"/>
+        <rect x="72" y="98" width="72" height="12" rx="2" fill="transparent" stroke="rgba(122,131,153,0.4)" stroke-width="0.8"/>
+        <text x="108" y="107" fill="#7a8399" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">业务类体</text>
+        <text x="180" y="130" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', sans-serif" text-anchor="middle">account = L.css("input[name=…]")</text>
+        <text x="180" y="148" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">.desc("账号框")  ·  L = Locator 别名</text>
+        <text x="180" y="164" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">在 View 的类命名空间里执行两次调用</text>
+
+        <!-- [2] _make (focal) -->
+        <rect x="64" y="224" width="232" height="92" rx="6" fill="#f5f5f5"/>
+        <rect x="64" y="224" width="232" height="92" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1.2"/>
+        <rect x="72" y="230" width="120" height="12" rx="2" fill="transparent" stroke="rgba(235,108,54,0.40)" stroke-width="0.8"/>
+        <text x="132" y="239" fill="rgba(235,108,54,0.9)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">8 个构造器的共同落点</text>
+        <text x="180" y="260" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">Locator._make(cls, spec)</text>
+        <text x="180" y="278" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">return cast(Locator[Element], cls(spec))</text>
+        <text x="180" y="294" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">唯一 new 出 Locator 实例的地方</text>
+        <text x="180" y="308" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">identity: 原样返回 cls(spec) 的结果</text>
+
+        <!-- [3] 8 构造器 -->
+        <rect x="320" y="224" width="316" height="128" rx="6" fill="#f5f5f5"/>
+        <rect x="320" y="224" width="316" height="128" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="328" y="230" width="72" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="364" y="239" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">classmethod ×8</text>
+        <text x="478" y="258" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', sans-serif" text-anchor="middle">css · xpath · text · role · placeholder · label · test_id · or_</text>
+        <line x1="320" y1="270" x2="636" y2="270" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+        <text x="336" y="288" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">+ css(sel)          → SelectorSpec(kind="css", value=sel)</text>
+        <text x="336" y="306" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">+ role(role, name=) → SelectorSpec(kind="role", name=name)</text>
+        <text x="336" y="324" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">+ or_(*cands)       → SelectorSpec(kind="or", alternatives=…)</text>
+        <text x="336" y="342" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">or_ 取并集；&lt;2 个候选 → ConfigError</text>
+
+        <!-- [4] Locator.__init__ -->
+        <rect x="936" y="412" width="168" height="140" rx="6" fill="#f5f5f5"/>
+        <rect x="936" y="412" width="168" height="140" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="944" y="418" width="56" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="972" y="427" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">描述符</text>
+        <text x="1020" y="448" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">Locator.__init__</text>
+        <line x1="936" y1="460" x2="1104" y2="460" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+        <text x="952" y="478" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">- _spec: TargetSpec</text>
+        <text x="952" y="496" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">- _attr: str | None</text>
+        <text x="952" y="514" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">+ spec  + attr  + many()</text>
+        <text x="952" y="532" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">+ desc() + source() + _derive()</text>
+
+        <!-- [5] TargetSpec (focal) -->
+        <rect x="668" y="464" width="268" height="112" rx="6" fill="#f5f5f5"/>
+        <rect x="668" y="464" width="268" height="112" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1.2"/>
+        <rect x="676" y="470" width="72" height="12" rx="2" fill="transparent" stroke="rgba(235,108,54,0.40)" stroke-width="0.8"/>
+        <text x="712" y="479" fill="rgba(235,108,54,0.9)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">完整方案</text>
+        <text x="802" y="500" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">TargetSpec(spec, owner, attr)</text>
+        <line x1="668" y1="512" x2="936" y2="512" stroke="rgba(235,108,54,0.30)" stroke-width="1"/>
+        <text x="684" y="530" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">+ spec: SelectorSpec</text>
+        <text x="684" y="548" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">+ owner: FrameLoader | None</text>
+        <text x="684" y="566" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">+ attr / many / desc / source</text>
+
+        <!-- [6] _derive (center) -->
+        <rect x="820" y="604" width="488" height="112" rx="6" fill="#f5f5f5"/>
+        <rect x="820" y="604" width="488" height="112" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="828" y="610" width="88" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="872" y="619" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">唯一派生出口</text>
+        <text x="1064" y="640" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">Locator._derive(spec) → 新的 Locator</text>
+        <line x1="820" y1="652" x2="1308" y2="652" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+        <text x="836" y="670" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">derived = Locator(spec)   ← 写死 Locator，不走 cls</text>
+        <text x="836" y="688" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">derived._attr = self._attr   ← 序列化前把类型收回来，避免类型擦除</text>
+        <text x="836" y="706" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">desc / source / nth / frame 全部经由它；desc(n).source(s) 与 source(s).desc(n) 等价</text>
+
+        <!-- [7] Frame -->
+        <rect x="68" y="396" width="376" height="184" rx="6" fill="#f5f5f5"/>
+        <rect x="68" y="396" width="376" height="184" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="76" y="402" width="88" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="120" y="411" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">来源包装器</text>
+        <text x="256" y="432" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">FrameLoader(spec)</text>
+        <line x1="68" y1="444" x2="444" y2="444" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+        <text x="84" y="462" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">+ css / xpath / text / role / test_id</text>
+        <text x="84" y="480" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">+ placeholder / label / filter(has=)</text>
+        <text x="84" y="498" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">- _inside(locator)</text>
+        <text x="84" y="516" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">+ __get__ 返回自己（+ frame(parent=…)</text>
+        <text x="84" y="534" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">editor.css("#save") ≡ L.css("#save")</text>
+        <text x="84" y="552" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">与 Locator 同一套方法名、同一个 TargetSpec</text>
+
+        <!-- [8] SelectorSpec -->
+        <rect x="468" y="260" width="176" height="128" rx="6" fill="#f5f5f5"/>
+        <rect x="468" y="260" width="176" height="128" rx="6" fill="#ffffff" stroke="#2e5aa8" stroke-width="1"/>
+        <rect x="476" y="266" width="64" height="12" rx="2" fill="transparent" stroke="rgba(46,90,168,0.40)" stroke-width="0.8"/>
+        <text x="508" y="275" fill="rgba(46,90,168,0.9)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">纯数据</text>
+        <text x="556" y="296" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">SelectorSpec</text>
+        <line x1="468" y1="308" x2="644" y2="308" stroke="rgba(46,90,168,0.25)" stroke-width="1"/>
+        <text x="484" y="326" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">kind: css | xpath | role | …</text>
+        <text x="484" y="344" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">value · name · alternatives</text>
+        <text x="484" y="362" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">describe() → 人读文本</text>
+        <text x="484" y="380" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">答「用什么表达式找」</text>
+
+        <!-- [9] FrameSpec -->
+        <rect x="468" y="524" width="320" height="128" rx="6" fill="#f5f5f5"/>
+        <rect x="468" y="524" width="320" height="128" rx="6" fill="#ffffff" stroke="#2e5aa8" stroke-width="1"/>
+        <rect x="476" y="530" width="64" height="12" rx="2" fill="transparent" stroke="rgba(46,90,168,0.40)" stroke-width="0.8"/>
+        <text x="508" y="539" fill="rgba(46,90,168,0.9)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">纯数据</text>
+        <text x="628" y="560" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">FrameSpec / FrameLoaderSpec</text>
+        <line x1="468" y1="572" x2="788" y2="572" stroke="rgba(46,90,168,0.25)" stroke-width="1"/>
+        <text x="484" y="590" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">selector · src_contains · title_contains</text>
+        <text x="484" y="608" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">name · has · parent</text>
+        <text x="484" y="626" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">子类三种进入方式 · describe_short()</text>
+        <text x="484" y="644" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">全部字段可选，__post_init__ 要求 ≥1 个依据</text>
+
+        <!-- [10] Locator 实例 (post __set_name__) -->
+        <rect x="888" y="696" width="366" height="96" rx="6" fill="#f5f5f5"/>
+        <rect x="888" y="696" width="366" height="96" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="896" y="702" width="56" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="924" y="711" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">实例</text>
+        <text x="1071" y="732" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">Locator 实例（此刻仍是纯数据）</text>
+        <line x1="888" y1="744" x2="1254" y2="744" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+        <text x="904" y="762" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">__set_name__ → spec.with_(attr="account")</text>
+        <text x="904" y="780" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">还没有 Element，也还没碰过页面</text>
+
+        <!-- [11] __set_name__ / 描述符协议 -->
+        <rect x="1150" y="832" width="304" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="1150" y="832" width="304" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="1158" y="838" width="88" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="1202" y="847" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">描述符协议</text>
+        <text x="1302" y="868" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">__set_name__(owner, name)</text>
+        <text x="1302" y="886" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">类创建时回填 attr（进异常与报告）</text>
+        <text x="1302" y="902" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">类访问返回 Locator 自己</text>
+
+        <!-- [12] Locator.__get__ -->
+        <rect x="1150" y="936" width="304" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="1150" y="936" width="304" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="1158" y="942" width="88" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="1202" y="951" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">变身点</text>
+        <text x="1302" y="972" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">Locator.__get__(view)</text>
+        <text x="1302" y="990" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">每次访问重新构造，绝不缓存 page</text>
+        <text x="1302" y="1008" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">切标签页后链式访问自动落到新页</text>
+
+        <!-- [13] Element / ElementList -->
+        <rect x="64" y="1052" width="648" height="68" rx="6" fill="#f5f5f5"/>
+        <rect x="64" y="1052" width="648" height="68" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="72" y="1058" width="112" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="128" y="1067" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">一个 Target 两种视图</text>
+        <text x="388" y="1088" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">Element(scope._scope, spec)   |   ElementList(view.scope, spec)</text>
+        <text x="388" y="1108" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">两者都持有「作用域 + 解析方案」，一条链上唯一的两个视图</text>
+
+        <!-- [14] _resolve -->
+        <rect x="64" y="1176" width="316" height="156" rx="6" fill="#f5f5f5"/>
+        <rect x="64" y="1176" width="316" height="156" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="72" y="1182" width="88" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="116" y="1191" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">每次操作都重来</text>
+        <text x="222" y="1212" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">Element._resolve(action, t)</text>
+        <line x1="64" y1="1224" x2="380" y2="1224" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+        <text x="80" y="1242" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">page = self._scope.page</text>
+        <text x="80" y="1260" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">raw = resolve(page.raw, spec)</text>
+        <text x="80" y="1278" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">OpContext(action, selector, url, frame_chain)</text>
+        <text x="80" y="1296" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">click() → _act() · text → _read()</text>
+        <text x="80" y="1314" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">finalize: 失败 → translate 成框架异常</text>
+
+        <!-- [15] adapter.resolve  (focal) -->
+        <rect x="64" y="1400" width="316" height="104" rx="6" fill="#f5f5f5"/>
+        <rect x="64" y="1400" width="316" height="104" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1.2"/>
+        <rect x="72" y="1406" width="88" height="12" rx="2" fill="transparent" stroke="rgba(235,108,54,0.40)" stroke-width="0.8"/>
+        <text x="116" y="1415" fill="rgba(235,108,54,0.9)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">每次调用重建</text>
+        <text x="222" y="1436" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">adapter.locator.resolve(root, spec)</text>
+        <line x1="64" y1="1448" x2="380" y2="1448" stroke="rgba(235,108,54,0.30)" stroke-width="1"/>
+        <text x="80" y="1466" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">node = root.frame_locator(loader_spec)</text>
+        <text x="80" y="1484" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">for step in spec.steps: node = step(node)</text>
+
+        <!-- [16] build -->
+        <rect x="668" y="1400" width="288" height="104" rx="6" fill="#f5f5f5"/>
+        <rect x="668" y="1400" width="288" height="104" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="676" y="1406" width="88" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="720" y="1415" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">按 kind 分派</text>
+        <text x="812" y="1436" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">build(node, SelectorArg)</text>
+        <line x1="668" y1="1448" x2="956" y2="1448" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+        <text x="684" y="1466" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">css → locator(**kw) · xpath → locator(xpath=…)</text>
+        <text x="684" y="1484" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">or_ 同族合并，跨族 → ConfigError（不静默降级）</text>
+
+        <!-- [17] Steps -->
+        <rect x="992" y="1400" width="316" height="104" rx="6" fill="#f5f5f5"/>
+        <rect x="992" y="1400" width="316" height="104" rx="6" fill="#ffffff" stroke="#2e5aa8" stroke-width="1"/>
+        <rect x="1000" y="1406" width="64" height="12" rx="2" fill="transparent" stroke="rgba(46,90,168,0.40)" stroke-width="0.8"/>
+        <text x="1032" y="1415" fill="rgba(46,90,168,0.9)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">纯数据</text>
+        <text x="1150" y="1436" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">Step 联合类型</text>
+        <line x1="992" y1="1448" x2="1308" y2="1448" stroke="rgba(46,90,168,0.25)" stroke-width="1"/>
+        <text x="1008" y="1466" fill="#2d3142" font-size="9" font-family="'Geist Mono', monospace">FindStep / FrameStep / IndexStep</text>
+        <text x="1008" y="1484" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">IndexStep 是 .first .last .nth(i) 的落点</text>
+
+        <!-- [18] 引擎 API -->
+        <rect x="1332" y="1400" width="152" height="104" rx="6" fill="#f5f5f5"/>
+        <rect x="1332" y="1400" width="152" height="104" rx="6" fill="rgba(46,90,168,0.06)" stroke="#2e5aa8" stroke-width="1"/>
+        <rect x="1340" y="1406" width="56" height="12" rx="2" fill="transparent" stroke="rgba(46,90,168,0.40)" stroke-width="0.8"/>
+        <text x="1368" y="1415" fill="rgba(46,90,168,0.9)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">引擎</text>
+        <text x="1408" y="1436" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle">Playwright</text>
+        <text x="1408" y="1456" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">原生 Locator</text>
+        <text x="1408" y="1474" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">locator(…)</text>
+        <text x="1408" y="1490" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">get_by_role(…)</text>
+
+        <!-- ══════════════ LEGEND ══════════════ -->
+        <line x1="36" y1="1540" x2="1484" y2="1540" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="36" y="1558" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="148" y="1548" width="14" height="12" rx="2" fill="#f5f5f5"/>
+        <rect x="148" y="1548" width="14" height="12" rx="2" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1"/>
+        <text x="170" y="1558" fill="#4f5d75" font-size="9" font-family="'Geist', 'PingFang SC', sans-serif">焦点：构造落点 / 解析入口</text>
+
+        <rect x="372" y="1548" width="14" height="12" rx="2" fill="#ffffff" stroke="#2e5aa8" stroke-width="1"/>
+        <text x="394" y="1558" fill="#4f5d75" font-size="9" font-family="'Geist', 'PingFang SC', sans-serif">纯数据 dataclass</text>
+
+        <rect x="560" y="1548" width="14" height="12" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="582" y="1558" fill="#4f5d75" font-size="9" font-family="'Geist', 'PingFang SC', sans-serif">行为对象 / 实例</text>
+
+        <rect x="744" y="1548" width="14" height="12" rx="2" fill="rgba(79,93,117,0.10)" stroke="#7a8399" stroke-width="1"/>
+        <text x="766" y="1558" fill="#4f5d75" font-size="9" font-family="'Geist', 'PingFang SC', sans-serif">业务调用点</text>
+
+        <line x1="900" y1="1554" x2="928" y2="1554" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#loc-arrow)"/>
+        <text x="936" y="1558" fill="#4f5d75" font-size="9" font-family="'Geist', 'PingFang SC', sans-serif">调用 / 构造</text>
+
+        <line x1="1064" y1="1554" x2="1092" y2="1554" stroke="#2e5aa8" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#loc-arrow-link)"/>
+        <text x="1100" y="1558" fill="#4f5d75" font-size="9" font-family="'Geist', 'PingFang SC', sans-serif">类型收窄 / 数据持有</text>
+
+        <line x1="1268" y1="1554" x2="1296" y2="1554" stroke="#4f5d75" stroke-width="1" marker-start="url(#loc-diamond-hollow)"/>
+        <text x="1304" y="1558" fill="#4f5d75" font-size="9" font-family="'Geist', 'PingFang SC', sans-serif">组合 · 必须外部注入</text>
+      </svg>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <p class="eyebrow">四个名字，各答一个问题</p>
+        <div class="card-header">
+          <span class="card-dot coral"></span>
+          <h3>分工</h3>
+        </div>
+        <ul>
+          <li><code>SelectorSpec</code> — <strong>用什么表达式找</strong>（css / xpath / role / text / placeholder / label / test_id / or）</li>
+          <li><code>TargetSpec</code> — <strong>找它的完整方案</strong>：一个 <code>SelectorSpec</code> + 一个 <code>FrameLoader</code> + 链式步骤</li>
+          <li><code>_make</code> — <strong>唯一 new 出 <code>Locator</code> 的地方</strong>，8 个构造器共用；只做 <code>cls(spec)</code>，identity</li>
+          <li><code>cls</code> — <strong>决定 new 出来的是哪个类</strong>：<code>L.css()</code> → <code>Locator</code>，<code>MyLoc.css()</code> → <code>MyLoc</code></li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <p class="eyebrow">cls 为什么不能写死</p>
+        <div class="card-header">
+          <span class="card-dot ink"></span>
+          <h3>与 _derive 的对照</h3>
+        </div>
+        <ul>
+          <li><code>_make</code> 用 <code>cls</code>：调用方的类，子类复用全部构造器</li>
+          <li><code>_derive</code> <strong>写死 <code>Locator</code></strong>：所以 <code>.desc()</code> / <code>.nth()</code> / <code>.frame()</code> 的结果永远是基类</li>
+          <li><code>derived._attr = self._attr</code> 是唯一一次状态拷贝——属性名要一路带到异常与报告里</li>
+          <li>顺序无关：<code>.desc(d).source(s)</code> 与 <code>.source(s).desc(d)</code> 得到同一个 spec</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <p class="eyebrow">声明期 vs 运行期</p>
+        <div class="card-header">
+          <span class="card-dot muted"></span>
+          <h3>什么时候才碰页面</h3>
+        </div>
+        <ul>
+          <li>声明期只产出 frozen dataclass，<strong>零协议往返</strong>，可以放在类体里</li>
+          <li><code>__get__</code> 才把纯数据变成 <code>Element</code> / <code>ElementList</code>，仍不碰页面</li>
+          <li>第一次真正解析发生在 <code>_resolve</code>：<code>page.raw</code> + <code>spec</code> → 原生 Locator</li>
+          <li>每次操作都重新解析 —— 切页 / 换 frame 后自动生效，靠的就是这条</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>base/ui_ops/ui_ops/ui/locator.py · adapter/locator.py</span>
+      <span>构造与解析全链路 · 无省略</span>
+    </div>
+
+  </div>
+</body>
+</html>

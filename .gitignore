@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+.venv*/
+build/
+dist/
+
+# 用例运行期缓存
+.cache/
+
+# 本地工具状态（如从原项目带入）
+.agent-teams/
+.claude/
+.deepseek/
+.idea/
+.elbe_runner/

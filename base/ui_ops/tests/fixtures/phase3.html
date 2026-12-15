@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>阶段三夹具</title>
+  <style>
+    .hid { display: none; }
+    #drag_src, #drag_dst { width: 80px; height: 24px; border: 1px solid #999; margin: 4px 0; }
+    #rows_host, #frame_host { margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <h1 id="title">阶段三夹具</h1>
+
+  <section>
+    <!-- 逐字输入：前端监听 input 事件计数（fill 不会触发，press_sequentially 会） -->
+    <input id="typed" type="text" placeholder="逐字输入">
+    <span id="typed_events">0</span>
+  </section>
+
+  <section>
+    <!-- 焦点：focus / blur 在同一个元素上会互相打断（先点 A 再点 B） -->
+    <input id="focus_a" type="text" placeholder="焦点 A">
+    <input id="focus_b" type="text" placeholder="焦点 B">
+    <span id="focus_state">none</span>
+  </section>
+
+  <section>
+    <!-- 可见性收窄：3 个 .opt 里有 1 个 display:none -->
+    <ul id="opts">
+      <li class="opt">可见 A</li>
+      <li class="opt hid">隐藏 B</li>
+      <li class="opt">可见 C</li>
+    </ul>
+  </section>
+
+  <section>
+    <!-- 拖拽：Playwright 的 drag_to 走鼠标事件，因此用 mouseup 判定落点。
+         刻意**不加** draggable="true"：那会让浏览器启动原生 HTML5 拖拽，
+         鼠标事件被接管，落点的 mouseup 不再触发（框架要验证的是鼠标拖拽路径）。 -->
+    <div id="drag_src">拖我</div>
+    <div id="drag_dst">落点</div>
+    <span id="drag_state">idle</span>
+  </section>
+
+  <section>
+    <form>
+      <input id="upload" type="file">
+      <label for="cb">勾选</label>
+      <input id="cb" type="checkbox">
+      <label for="sel">下拉</label>
+      <select id="sel">
+        <option value="one">一</option>
+        <option value="two">二</option>
+      </select>
+    </form>
+  </section>
+
+  <section>
+    <!-- 收敛轮询：点击后 300ms 才出现 3 行（settle 的谓词会读 count，即引擎往返） -->
+    <button id="add_rows">出现 3 行</button>
+    <div id="rows_host"></div>
+  </section>
+
+  <section>
+    <!-- 下载：等「下载开始」是 scope.expect_download 的职责 -->
+    <a id="dl" href="download.txt" download="阶段三产物.txt">下载产物</a>
+  </section>
+
+  <section>
+    <!-- iframe：frame 链是 resolver 的一段 -->
+    <div id="frame_host"><iframe id="frame" src="frame.html"></iframe></div>
+  </section>
+
+  <script>
+    (function () {
+      var typed = document.getElementById('typed');
+      var typedEvents = document.getElementById('typed_events');
+      var typedCount = 0;
+      typed.addEventListener('input', function () {
+        typedCount += 1;
+        typedEvents.textContent = String(typedCount);
+      });
+
+      var focusState = document.getElementById('focus_state');
+      ['focus_a', 'focus_b'].forEach(function (id) {
+        document.getElementById(id).addEventListener('focus', function () {
+          focusState.textContent = 'focused:' + id;
+        });
+        document.getElementById(id).addEventListener('blur', function () {
+          focusState.textContent = 'blurred:' + id;
+        });
+      });
+
+      document.getElementById('drag_dst').addEventListener('mouseup', function () {
+        document.getElementById('drag_state').textContent = 'dropped';
+      });
+
+      document.getElementById('add_rows').addEventListener('click', function () {
+        setTimeout(function () {
+          var host = document.getElementById('rows_host');
+          if (host.children.length) { return; }
+          for (var i = 1; i <= 3; i += 1) {
+            var row = document.createElement('div');
+            row.className = 'row';
+            row.textContent = '第 ' + i + ' 行';
+            host.appendChild(row);
+          }
+        }, 300);
+      });
+    }());
+  </script>
+</body>
+</html>

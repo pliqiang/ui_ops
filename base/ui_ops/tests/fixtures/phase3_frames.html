@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>iframe 区域夹具</title>
+  <style>
+    iframe { border: 1px solid #ccc; margin: 4px 0; }
+    /* #by_content 刻意**不设宽高**：旧包 get_largest_frame() 按面积选，
+       在无宽高的 iframe 上必然失效。按内容选（filter(has=...)）不依赖宽高。 */
+    #by_content { position: absolute; left: -9999px; }
+  </style>
+</head>
+<body>
+  <h1 id="page_root">页面根文本</h1>
+  <span id="page_only">只在页面根</span>
+
+  <!-- 嵌套：外层含一个内层 -->
+  <iframe id="outer" src="frame_outer.html" width="400" height="200"></iframe>
+
+  <!-- 按 src 片段识别（对照 file_release_page.py 的 iframe[src*='file_release']） -->
+  <iframe id="src_host" src="phase3_by_src.html" width="300" height="150"></iframe>
+
+  <!-- 无 id / 无 name / 无 title，且无宽高：只能按「里面有没有目标元素」识别 -->
+  <iframe id="by_content" src="phase3_by_content.html"></iframe>
+
+  <script>
+    // 证明 iframe 确实加载完成（避免用例在 iframe 还没就绪时就开始断言）
+    window.__framesReady = false;
+    window.addEventListener('load', function () {
+      window.__framesReady = true;
+    });
+  </script>
+</body>
+</html>

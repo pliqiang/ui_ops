@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>歧义 iframe 夹具</title>
+</head>
+<body>
+  <span id="probe">歧义页</span>
+
+  <!-- 两个 iframe **都**含 #dup_marker：按内容挑时会命中多个。
+       这不是异常页面，而是真实的「选择依据写得太松」场景——
+       框架必须报错而不是静默取第一个（否则会选到一个「看起来也像」的 iframe，
+       而且不会有任何提示）。 -->
+  <iframe id="dup_a" src="phase3_dup.html" width="200" height="100"></iframe>
+  <iframe id="dup_b" src="phase3_dup.html" width="200" height="100"></iframe>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>切片页 A</title>
+  <style>
+    /* dialog 默认不存在；出现时是一个普通可见块 */
+    #dialog { border: 1px solid #999; padding: 8px; margin: 8px 0; }
+  </style>
+</head>
+<body>
+  <h1 id="title">切片 A</h1>
+  <p id="greeting">你好，切片 A</p>
+
+  <section>
+    <!-- 延迟生效的点击：点击后 400ms 才插入弹窗（复现「点击已发出但 JS 尚未就绪」） -->
+    <button id="open">打开弹窗</button>
+    <span id="open_count">0</span>
+    <span id="confirm_count">0</span>
+    <div id="dialog_host"></div>
+  </section>
+
+  <section>
+    <!-- 严格模式多匹配：.row 命中 3 个 -->
+    <ul id="list">
+      <li class="row">第一行</li>
+      <li class="row">第二行</li>
+      <li class="row">第三行</li>
+    </ul>
+  </section>
+
+  <section>
+    <!-- 新标签：切页后描述符必须自动落到新页 -->
+    <a id="newtab" target="_blank" href="slice2.html">打开新标签</a>
+  </section>
+
+  <section>
+    <!-- 业务请求：同源 POST，用于 scope.track -->
+    <button id="ping">发送请求</button>
+    <span id="ping_result">未发送</span>
+  </section>
+
+  <form>
+    <input id="text_input" type="text" placeholder="请输入">
+    <label for="checkbox_a">同意条款</label>
+    <input id="checkbox_a" type="checkbox">
+    <label for="select_a">选择项</label>
+    <select id="select_a">
+      <option value="one">一</option>
+      <option value="two">二</option>
+    </select>
+  </form>
+
+  <script>
+    (function () {
+      var openCount = 0;
+      var confirmCount = 0;
+      var openCountEl = document.getElementById('open_count');
+      var confirmCountEl = document.getElementById('confirm_count');
+
+      document.getElementById('open').addEventListener('click', function () {
+        openCount += 1;
+        openCountEl.textContent = String(openCount);
+        if (document.getElementById('dialog')) { return; }
+        // ★ 刻意设计成 400ms 后才插入：Playwright 的 actionability 检查完全覆盖不到这一步
+        setTimeout(function () {
+          if (document.getElementById('dialog')) { return; }
+          var dialog = document.createElement('div');
+          dialog.id = 'dialog';
+          var text = document.createElement('p');
+          text.textContent = '确认要执行吗';
+          var confirm = document.createElement('button');
+          confirm.className = 'confirm';
+          confirm.textContent = '确定';
+          confirm.addEventListener('click', function () {
+            confirmCount += 1;
+            confirmCountEl.textContent = String(confirmCount);
+            // ★ 点「确定」后 200ms 才移除弹窗：同上，验证 retry 的后置条件
+            setTimeout(function () { dialog.remove(); }, 200);
+          });
+          dialog.appendChild(text);
+          dialog.appendChild(confirm);
+          document.getElementById('dialog_host').appendChild(dialog);
+        }, 400);
+      });
+
+      document.getElementById('ping').addEventListener('click', function () {
+        fetch('/api/ping', { method: 'POST', body: 'ping', headers: { 'Content-Type': 'text/plain' } })
+          .then(function (response) { return response.json(); })
+          .then(function (body) { document.getElementById('ping_result').textContent = String(body.code); })
+          .catch(function () { document.getElementById('ping_result').textContent = '请求失败'; });
+      });
+    }());
+  </script>
+</body>
+</html>

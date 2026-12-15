@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>全局键盘夹具</title>
+</head>
+<body>
+<h1 id="title">全局键盘夹具</h1>
+
+<!-- 快捷键：Ctrl+S 被前端拦截（preventDefault）并回写 -->
+<div id="shortcut_log">无</div>
+
+<!-- Tab 顺序：三个可聚焦控件 + 一个记录焦点的输出 -->
+<input id="field_a" type="text" placeholder="A">
+<input id="field_b" type="text" placeholder="B">
+<button id="field_c">C</button>
+<div id="focus_log"></div>
+
+<!-- 按住/松开：Shift 按住时点击应记录到 shiftKey -->
+<div id="shift_target">点我</div>
+<div id="shift_log">无</div>
+
+<script>
+  // 快捷键：Ctrl+S 拦截
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && (e.key === 's' || e.key === 'S')) {
+      e.preventDefault();
+      document.getElementById('shortcut_log').textContent = 'saved';
+    }
+    if (e.key === 'Escape') {
+      document.getElementById('shortcut_log').textContent = 'escaped';
+    }
+  });
+
+  // Tab 顺序：记录每次聚焦到的 id
+  const focusLog = document.getElementById('focus_log');
+  for (const el of document.querySelectorAll('#field_a, #field_b, #field_c')) {
+    el.addEventListener('focus', () => {
+      focusLog.textContent = (focusLog.textContent === '' ? '' : focusLog.textContent + ',') + el.id;
+    });
+  }
+
+  // 按住 Shift 时点击：记录 shiftKey
+  document.getElementById('shift_target').addEventListener('click', (e) => {
+    document.getElementById('shift_log').textContent = e.shiftKey ? 'shift-held' : 'no-shift';
+  });
+</script>
+</body>
+</html>

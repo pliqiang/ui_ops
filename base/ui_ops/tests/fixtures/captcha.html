@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>验证码接缝夹具</title>
+<style>
+  #captcha-img { width: 120px; height: 48px; border: 1px solid #333; background: #fff; }
+  #captcha-input { width: 160px; }
+</style>
+</head>
+<body>
+<h1 id="title">验证码接缝夹具</h1>
+
+<!--
+  验证码用 <canvas> 现画（不引外部图片）：
+  测试因此不依赖网络，也不依赖任何二进制图片资源。
+  文本固定为 7362，画法与 test_captcha_ocr.py 里 Pillow 那张一致（白底黑字）。
+-->
+<canvas id="captcha-img" width="120" height="48"></canvas>
+<input id="captcha-input" type="text" autocomplete="off">
+<button id="captcha-submit" data-clicked="0">提交</button>
+<div id="submit-log">未提交</div>
+
+<script>
+  const canvas = document.getElementById('captcha-img');
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'white';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = 'black';
+  ctx.font = '28px monospace';
+  ctx.fillText('7362', 14, 36);
+
+  // 提交按钮被点击时计数（供测试断言「给了 submit 就点一下」）
+  document.getElementById('captcha-submit').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    btn.dataset.clicked = String(Number(btn.dataset.clicked || '0') + 1);
+    document.getElementById('submit-log').textContent =
+      '已提交:' + document.getElementById('captcha-input').value;
+  });
+</script>
+</body>
+</html>

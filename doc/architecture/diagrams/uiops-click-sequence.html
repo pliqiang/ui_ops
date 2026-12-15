@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ui_ops · 一次点击，直到 Playwright</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-paper-2: #ececec;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-soft:    #7a8399;
+      --color-accent:  #eb6c36;
+      --color-rule:    rgba(45,49,66,0.12);
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1280px; width: 100%; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 0.5rem;
+    }
+
+    .subtitle {
+      font-size: 0.88rem;
+      color: var(--color-soft);
+      margin-bottom: 2rem;
+      max-width: 68ch;
+      line-height: 1.5;
+    }
+
+    svg { width: 100%; min-width: 960px; display: block; }
+
+    .cards {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr 0.9fr;
+      gap: 1.25rem;
+      margin-top: 2.5rem;
+    }
+
+    .card {
+      background: #ffffff;
+      border: 1px solid var(--color-rule);
+      border-radius: 6px;
+      padding: 1.25rem;
+    }
+
+    .card .eyebrow { margin-bottom: 0.75rem; }
+
+    .card-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
+
+    .card h3 {
+      font-family: var(--font-sans);
+      font-size: 0.94rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .card-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+    .card-dot.coral { background: var(--color-accent); }
+    .card-dot.ink   { background: var(--color-ink); }
+    .card-dot.muted { background: var(--color-muted); }
+
+    .card p, .card li {
+      font-size: 0.82rem;
+      line-height: 1.55;
+      color: var(--color-muted);
+    }
+
+    .card ul { list-style: none; }
+
+    .card li { padding-left: 0.9rem; position: relative; margin-bottom: 0.3rem; }
+    .card li::before {
+      content: "";
+      position: absolute;
+      left: 0; top: 0.56em;
+      width: 4px; height: 1px;
+      background: var(--color-soft);
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.94em;
+      color: var(--color-ink);
+    }
+
+    .colophon {
+      margin-top: 2.5rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--color-rule);
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.04em;
+      color: var(--color-soft);
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Sequence · ui_ops 框架设计</p>
+    <h1>一次点击，直到 Playwright</h1>
+    <p class="subtitle">
+      用例在 View 上发出一次意图（<code>view.login_btn.click()</code>）。Element 先向 Scope 问一次「当前页是谁」，
+      再把纯数据的解析方案落到那一页上，构造出原生 Locator 与一次操作的上下文；请求随后进入适配层，
+      在这里完成全包唯一的一次秒→毫秒换算，最后交给 Playwright 执行。返回时，
+      <code>None</code> → <code>MatchInfo</code> → <code>self</code> 三层依次收拢；抛异常时走同一出口的另一个分支。
+    </p>
+
+    <svg viewBox="0 0 1200 1044" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="uiops-click-sequence-title uiops-click-sequence-desc">
+      <title id="uiops-click-sequence-title">ui_ops 一次点击，直到 Playwright 的时序图</title>
+      <desc id="uiops-click-sequence-desc">时序图：业务用例在 View 上点击，Element 向 Scope 取当前页并构造上下文，解析方案产出原生 Locator 与 OpContext；随后进入适配层 actions，完成 15 秒到 15000 毫秒的换算，调用 Playwright 的 locator.click；返回阶段分两支，正常时依次返回 None、MatchInfo 与 self，异常时 PlaywrightError 由 translate 翻译成框架异常。</desc>
+      <defs>
+        <marker id="sq-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+        </marker>
+        <marker id="sq-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#eb6c36"/>
+        </marker>
+        <marker id="sq-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+        </marker>
+      </defs>
+
+      <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+      <!-- ==================================================================
+           COMBINED FRAGMENT (alt) — wash only. Tab / guards / divider are
+           painted later, after the lifelines, so the tab covers the 用例 line.
+           Lifelines inside: 用例 128 · Element 364 · adapter 836 · PW 1072
+           ================================================================== -->
+      <rect x="72" y="544" width="1032" height="340" rx="4"
+            fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+
+      <!-- ==================================================================
+           LIFELINES — x = 128, 364, 600, 836, 1072
+           ================================================================== -->
+      <line x1="128"  y1="128" x2="128"  y2="908" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+      <line x1="364"  y1="128" x2="364"  y2="908" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+      <line x1="600"  y1="128" x2="600"  y2="908" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+      <line x1="836"  y1="128" x2="836"  y2="908" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+      <line x1="1072" y1="128" x2="1072" y2="908" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+
+      <!-- ==================================================================
+           ACTIVATION BARS — w=8, drawn before the arrows they receive.
+           ================================================================== -->
+      <rect x="124"  y="172" width="8" height="544" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+      <rect x="360"  y="172" width="8" height="680" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+      <rect x="596"  y="220" width="8" height="56"  fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+      <rect x="832"  y="380" width="8" height="472" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+      <rect x="1068" y="492" width="8" height="312" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+
+      <!-- ==================================================================
+           MESSAGES — time flows top→down. Arrows before labels.
+           ================================================================== -->
+      <!-- M1 用例 → Element : click() -->
+      <line x1="128" y1="176" x2="364" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#sq-arrow)"/>
+
+      <!-- M2 Element → Scope : page -->
+      <line x1="364" y1="224" x2="600" y2="224" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#sq-arrow)"/>
+
+      <!-- M3 Scope → Element : PageHandle (return) -->
+      <line x1="600" y1="272" x2="364" y2="272" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#sq-arrow)"/>
+
+      <!-- M4 Element self : resolve(spec) → Locator -->
+      <path d="M 368 320 L 432 320 L 432 348 L 368 348" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#sq-arrow)"/>
+
+      <!-- M5 Element → adapter : click(raw, ctx) -->
+      <line x1="364" y1="384" x2="836" y2="384" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#sq-arrow)"/>
+
+      <!-- M6 adapter self : ms(15.0) → 15000 -->
+      <path d="M 840 432 L 904 432 L 904 460 L 840 460" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#sq-arrow)"/>
+
+      <!-- M7 adapter → Playwright : locator.click(timeout=15000) — the last hop ★ -->
+      <line x1="836" y1="496" x2="1072" y2="496" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#sq-arrow-accent)"/>
+
+      <!-- M8 Playwright → adapter : None (return, happy branch) -->
+      <line x1="1072" y1="620" x2="836" y2="620" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#sq-arrow)"/>
+
+      <!-- M9 adapter → Element : MatchInfo (return) -->
+      <line x1="836" y1="668" x2="364" y2="668" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#sq-arrow)"/>
+
+      <!-- M10 Element → 用例 : return self (return) -->
+      <line x1="364" y1="716" x2="128" y2="716" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#sq-arrow)"/>
+
+      <!-- M11 Playwright → adapter : PlaywrightError (return, error branch) -->
+      <line x1="1072" y1="804" x2="836" y2="804" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#sq-arrow)"/>
+
+      <!-- M12 adapter → Element : translate(err, ctx) (return, error branch) -->
+      <line x1="836" y1="852" x2="364" y2="852" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#sq-arrow)"/>
+
+      <!-- ==================================================================
+           FRAGMENT CHROME — tab, guards, region divider (after lifelines).
+           ================================================================== -->
+      <rect x="72" y="544" width="40" height="16" rx="2" fill="#f5f5f5" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+      <text x="92" y="556" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.12em">ALT</text>
+
+      <text x="84" y="584" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.04em">[正常 · 引擎返回 None]</text>
+
+      <line x1="80" y1="748" x2="1096" y2="748" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="4,3"/>
+
+      <text x="84" y="768" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.04em">[PlaywrightError · 异常，沿 Element 冒泡]</text>
+
+      <!-- ==================================================================
+           MESSAGE LABELS — opaque paper mask, 8px clear of its own stroke.
+           ================================================================== -->
+      <rect x="220" y="152" width="52" height="16" rx="2" fill="#f5f5f5"/>
+      <text x="246" y="164" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">click()</text>
+
+      <rect x="464" y="200" width="36" height="16" rx="2" fill="#f5f5f5"/>
+      <text x="482" y="212" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">page</text>
+
+      <rect x="448" y="248" width="68" height="16" rx="2" fill="#f5f5f5"/>
+      <text x="482" y="260" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PageHandle</text>
+
+      <rect x="440" y="328" width="140" height="16" rx="2" fill="#f5f5f5"/>
+      <text x="510" y="340" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">resolve(spec) → Locator</text>
+
+      <rect x="432" y="360" width="92" height="16" rx="2" fill="#f5f5f5"/>
+      <text x="478" y="372" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">click(raw, ctx)</text>
+
+      <rect x="912" y="440" width="100" height="16" rx="2" fill="#f5f5f5"/>
+      <text x="962" y="452" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ms(15.0) → 15000</text>
+
+      <rect x="872" y="472" width="160" height="16" rx="2" fill="#f5f5f5"/>
+      <text x="952" y="484" fill="#eb6c36" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">locator.click(timeout=15000)</text>
+
+      <rect x="936" y="596" width="36" height="16" rx="2" fill="#f5f5f5"/>
+      <text x="954" y="608" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">None</text>
+
+      <rect x="688" y="644" width="64" height="16" rx="2" fill="#f5f5f5"/>
+      <text x="720" y="656" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">MatchInfo</text>
+
+      <rect x="208" y="692" width="72" height="16" rx="2" fill="#f5f5f5"/>
+      <text x="244" y="704" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">return self</text>
+
+      <rect x="908" y="780" width="92" height="16" rx="2" fill="#f5f5f5"/>
+      <text x="954" y="792" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PlaywrightError</text>
+
+      <rect x="664" y="828" width="112" height="16" rx="2" fill="#f5f5f5"/>
+      <text x="720" y="840" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">translate(err, ctx)</text>
+
+      <!-- ==================================================================
+           ACTOR BOXES — 176 × 56, drawn after arrows and labels.
+           ================================================================== -->
+
+      <!-- A1 业务用例 (input treatment) -->
+      <rect x="40" y="72" width="176" height="56" rx="6" fill="#f5f5f5"/>
+      <rect x="40" y="72" width="176" height="56" rx="6" fill="rgba(79,93,117,0.10)" stroke="#7a8399" stroke-width="1"/>
+      <rect x="48" y="80" width="36" height="12" rx="2" fill="transparent" stroke="rgba(122,131,153,0.40)" stroke-width="0.8"/>
+      <text x="66" y="89" fill="#7a8399" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">VIEW</text>
+      <text x="128" y="104" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">业务用例</text>
+      <text x="128" y="119" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">view.login_btn</text>
+
+      <!-- A2 Element (backend) -->
+      <rect x="276" y="72" width="176" height="56" rx="6" fill="#f5f5f5"/>
+      <rect x="276" y="72" width="176" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="284" y="80" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="298" y="89" fill="rgba(45,49,66,0.80)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">UI</text>
+      <text x="364" y="104" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Element</text>
+      <text x="364" y="119" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">ui/element.py</text>
+
+      <!-- A3 Scope (store) -->
+      <rect x="512" y="72" width="176" height="56" rx="6" fill="#f5f5f5"/>
+      <rect x="512" y="72" width="176" height="56" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+      <rect x="520" y="80" width="44" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="542" y="89" fill="rgba(45,49,66,0.80)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">SCOPE</text>
+      <text x="600" y="104" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">当前页权威</text>
+      <text x="600" y="119" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Scope.page</text>
+
+      <!-- A4 actions.py (backend) -->
+      <rect x="748" y="72" width="176" height="56" rx="6" fill="#f5f5f5"/>
+      <rect x="748" y="72" width="176" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="756" y="80" width="52" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="782" y="89" fill="rgba(45,49,66,0.80)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">ADAPTER</text>
+      <text x="836" y="104" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">actions.py</text>
+      <text x="836" y="119" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">_act · units.ms</text>
+
+      <!-- A5 Playwright (external) -->
+      <rect x="984" y="72" width="176" height="56" rx="6" fill="#f5f5f5"/>
+      <rect x="984" y="72" width="176" height="56" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+      <rect x="992" y="80" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="1006" y="89" fill="rgba(45,49,66,0.80)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PW</text>
+      <text x="1072" y="104" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Playwright</text>
+      <text x="1072" y="119" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">原生 Locator</text>
+
+      <!-- ==================================================================
+           LEGEND — horizontal strip at the bottom, after all nodes.
+           ================================================================== -->
+      <line x1="40" y1="956" x2="1160" y2="956" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+      <text x="40" y="980" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+      <line x1="152" y1="1000" x2="180" y2="1000" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#sq-arrow)"/>
+      <text x="188" y="1004" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace">调用（同步）</text>
+
+      <line x1="316" y1="1000" x2="344" y2="1000" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#sq-arrow)"/>
+      <text x="352" y="1004" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace">返回</text>
+
+      <line x1="456" y1="1000" x2="484" y2="1000" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#sq-arrow-accent)"/>
+      <text x="492" y="1004" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace">引擎调用 · 本文焦点</text>
+
+      <rect x="680" y="992" width="4" height="16" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+      <text x="696" y="1004" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace">控制区间</text>
+
+      <rect x="824" y="992" width="16" height="16" rx="2" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+      <text x="848" y="1004" fill="#7a8399" font-size="8" font-family="'Geist Mono', monospace">分支（返回路径二选一）</text>
+    </svg>
+
+    <div class="cards">
+      <div class="card">
+        <p class="eyebrow">两个唯一的收口</p>
+        <div class="card-header">
+          <span class="card-dot coral"></span>
+          <h3>换算一处，出口一处</h3>
+        </div>
+        <ul>
+          <li><code>units.ms</code> 是全包唯一的秒→毫秒换算点，所以 <code>15.0</code> 只在 <code>ms(15.0) → 15000</code> 这一处变成引擎参数。</li>
+          <li><code>locator.click(timeout=15000)</code> 是框架能碰到的最后一站；严格模式解析、actionability 检查与自动等待重试都在引擎里，框架不叠第二层。</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <p class="eyebrow">解析与执行分家</p>
+        <div class="card-header">
+          <span class="card-dot ink"></span>
+          <h3>纯数据方案落到当前页</h3>
+        </div>
+        <ul>
+          <li><code>resolve(spec)</code> 把 <code>TargetSpec</code> 落到 Scope 给的那一页上：先进 frame 链，再建基础定位器，最后逐步 <code>find / where / nth</code>。每次调用都重建，因此切页自动生效。</li>
+          <li><code>OpContext</code> 把 selector / url / frame_chain / timeout 从上层注入适配层；适配层因此不认识 <code>Element</code>，只认识这份上下文。</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <p class="eyebrow">失败：同一出口的另一个分支</p>
+        <div class="card-header">
+          <span class="card-dot muted"></span>
+          <h3>try/except 的边界</h3>
+        </div>
+        <p>
+          <code>_act</code> 成功返回 <code>MatchInfo</code>（<code>matches</code> 惰性求值，热路径不多一次往返）；
+          失败则 <code>translate(err, ctx)</code> 分类成 <code>TargetNotMatched</code> / <code>TargetAmbiguous</code> /
+          <code>TimeoutExceeded</code> / <code>TargetNotActionable</code>，并 <code>raise … from err</code>
+          保留原始 call log。框架绝不隐式重试——幂等性只有调用方知道。
+        </p>
+      </div>
+    </div>
+
+    <p class="colophon">
+      来源：base/ui_ops/ui_ops/ui/element.py · adapter/locator.py · adapter/actions.py · adapter/translate.py · units.py
+    </p>
+  </div>
+</body>
+</html>

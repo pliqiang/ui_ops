@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Phase4 主页</title>
+</head>
+<body>
+<h1 id="title">Phase4 主页</h1>
+<p id="greeting">你好，阶段四</p>
+
+<!-- R1 默认严格：一条写松的定位器（命中 3 个） -->
+<ul id="loose">
+  <li class="loose">松一</li>
+  <li class="loose">松二</li>
+  <li class="loose">松三</li>
+</ul>
+
+<!-- R3 下钻组合：面板 → 行 → 单元格，点击写回 #click_log -->
+<div id="panel">
+  <div class="row"><span class="cell">行一</span></div>
+  <div class="row"><span class="cell">行二</span></div>
+  <div class="row"><span class="cell">行三</span></div>
+  <iframe id="frame4" name="frame4" src="phase4_frame.html" width="320" height="48"></iframe>
+</div>
+<p id="click_log">未点击</p>
+
+<!-- where(visible=) 的判别夹具：面板可见，行里一可见一隐藏 -->
+<div id="vis_panel">
+  <div class="vrow">可见行</div>
+  <div class="vrow" style="display:none">隐藏行</div>
+</div>
+
+<!-- 可见性收窄（集合）：两可见一隐藏 -->
+<ul id="vis_list">
+  <li class="opt">可见 A</li>
+  <li class="opt" style="display:none">隐藏 B</li>
+  <li class="opt">可见 C</li>
+</ul>
+
+<!-- 迟到元素：属性即取值（会等待）与方法即状态（立即返回）的判别点 -->
+<button id="open">打开</button>
+<div id="late_host"></div>
+
+<!-- 交互链与表单 -->
+<input id="text_input" type="text">
+<input id="checkbox_a" type="checkbox">
+<select id="select_a">
+  <option value="a">甲</option>
+  <option value="b">乙</option>
+</select>
+
+<!-- 多标签 -->
+<a id="newtab" href="phase4b.html" target="_blank">新标签</a>
+
+<script>
+  document.getElementById("open").addEventListener("click", function () {
+    setTimeout(function () {
+      var box = document.createElement("div");
+      box.id = "late";
+      box.textContent = "迟到内容";
+      document.getElementById("late_host").appendChild(box);
+    }, 300);
+  });
+
+  var cells = document.querySelectorAll("#panel .cell");
+  for (var i = 0; i < cells.length; i++) {
+    cells[i].addEventListener("click", function (event) {
+      document.getElementById("click_log").textContent = "点击了:" + event.currentTarget.textContent;
+    });
+  }
+</script>
+</body>
+</html>

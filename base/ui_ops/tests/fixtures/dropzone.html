@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>拖拽上传夹具</title>
+<style>
+  #dropzone { width: 300px; height: 120px; border: 2px dashed #888; padding: 8px; }
+  #rejecting { width: 300px; height: 80px; border: 2px solid #c00; padding: 8px; }
+</style>
+</head>
+<body>
+<h1 id="title">拖拽上传夹具</h1>
+
+<!-- 正常投放区：dragover 必须 preventDefault，否则引擎认为它拒绝投放 -->
+<div id="dropzone">把文件拖到这里</div>
+<ul id="dropped_files"></ul>
+<div id="dropped_text"></div>
+<div id="drop_count">0</div>
+
+<!-- 对照：故意**不** preventDefault —— 引擎应据此判定「目标拒绝投放」并抛异常 -->
+<div id="rejecting">这个区域拒绝投放</div>
+
+<!-- 传统 file input，用于对照两种上传形态的分工 -->
+<input id="file_input" type="file">
+
+<script>
+  const zone = document.getElementById('dropzone');
+  const list = document.getElementById('dropped_files');
+  const textOut = document.getElementById('dropped_text');
+  const countOut = document.getElementById('drop_count');
+  let count = 0;
+
+  // 关键：必须 preventDefault，否则浏览器/引擎视为拒绝投放
+  zone.addEventListener('dragover', (e) => { e.preventDefault(); });
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    count += 1;
+    countOut.textContent = String(count);
+    const dt = e.dataTransfer;
+    if (dt && dt.files) {
+      for (const f of dt.files) {
+        const li = document.createElement('li');
+        li.className = 'dropped-file';
+        li.textContent = f.name + '|' + f.size;
+        list.appendChild(li);
+      }
+    }
+    if (dt) {
+      const pieces = [];
+      for (const type of dt.types) {
+        const v = dt.getData(type);
+        if (v) pieces.push(type + '=' + v);
+      }
+      if (pieces.length) textOut.textContent = pieces.join(';');
+    }
+  });
+
+  // 对照区：**故意不** preventDefault
+  const rejecting = document.getElementById('rejecting');
+  rejecting.addEventListener('drop', () => { /* 不 preventDefault */ });
+
+  // file input 的回写，用于证明两种形态确实不同
+  document.getElementById('file_input').addEventListener('change', (e) => {
+    const n = e.target.files ? e.target.files.length : 0;
+    textOut.textContent = 'input-changed:' + n;
+  });
+</script>
+</body>
+</html>

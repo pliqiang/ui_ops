@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ui_ops 包依赖与跨层调用</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400;500&amp;family=Noto+Sans+SC:wght@300..700&amp;family=Noto+Serif+SC:wght@400;500&amp;display=swap">
+<style>
+  :root {
+    --color-paper: #f5f5f5;
+    --color-paper-2: #ececec;
+    --color-ink: #2d3142;
+    --color-muted: #4f5d75;
+    --color-soft: #7a8399;
+    --color-rule: rgba(45, 49, 66, 0.12);
+    --color-accent: #eb6c36;
+    --color-accent-tint: rgba(235, 108, 54, 0.08);
+    --font-serif: 'Instrument Serif', 'Noto Serif SC', Georgia, serif;
+    --font-sans: 'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
+    --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 48px 24px 64px;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .frame { max-width: 1200px; margin: 0 auto; }
+
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+    margin: 0 0 8px;
+  }
+
+  h1 {
+    font-family: var(--font-serif);
+    font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    color: var(--color-ink);
+    margin: 0 0 16px;
+  }
+
+  .lede {
+    font-size: 0.84rem;
+    line-height: 1.7;
+    color: var(--color-muted);
+    max-width: 74ch;
+    margin: 0 0 8px;
+  }
+
+  svg { width: 100%; min-width: 900px; display: block; margin-top: 8px; }
+
+  .caption {
+    font-size: 0.72rem;
+    line-height: 1.6;
+    color: var(--color-soft);
+    margin: 4px 0 0;
+  }
+
+  table.deps {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 40px;
+    table-layout: fixed;
+  }
+
+  table.deps th {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-soft);
+    text-align: left;
+    padding: 0 16px 10px 0;
+    border-bottom: 1px solid var(--color-rule);
+  }
+
+  table.deps td {
+    font-size: 0.78rem;
+    line-height: 1.65;
+    color: var(--color-muted);
+    padding: 14px 16px 14px 0;
+    border-bottom: 1px solid var(--color-rule);
+    vertical-align: top;
+  }
+
+  table.deps td.lvl {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--color-soft);
+    white-space: nowrap;
+    width: 52px;
+  }
+
+  table.deps th:nth-child(2), table.deps td:nth-child(2) { width: 27%; }
+  table.deps th:nth-child(3), table.deps td:nth-child(3) { width: 26%; }
+
+  table.deps b { color: var(--color-ink); font-weight: 600; }
+  table.deps .role { display: block; margin-top: 4px; }
+
+  .sym {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--color-ink);
+    background: rgba(45, 49, 66, 0.045);
+    border-radius: 2px;
+    padding: 1px 4px;
+    white-space: nowrap;
+  }
+
+  .tag {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-soft);
+    border: 1px solid rgba(45, 49, 66, 0.30);
+    border-radius: 2px;
+    padding: 1px 5px;
+    margin-right: 6px;
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 20px;
+    margin-top: 40px;
+  }
+
+  .card {
+    background: #ffffff;
+    border: 1px solid var(--color-rule);
+    border-radius: 6px;
+    padding: 20px 22px;
+  }
+
+  .card h2 {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-soft);
+    margin: 0 0 14px;
+  }
+
+  .card ol, .card ul { margin: 0; padding-left: 18px; }
+
+  .card li { font-size: 0.78rem; line-height: 1.7; color: var(--color-muted); margin-bottom: 8px; }
+
+  .card li:last-child { margin-bottom: 0; }
+
+  .card b { color: var(--color-ink); font-weight: 600; }
+
+  .dot {
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    margin-right: 8px;
+    vertical-align: 1px;
+  }
+
+  footer {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px solid var(--color-rule);
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.08em;
+    color: var(--color-soft);
+  }
+
+  footer span { color: var(--color-muted); }
+</style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">UI_OPS · DEPENDENCY &amp; CALLS</p>
+    <h1>ui_ops 包依赖与跨层调用</h1>
+    <p class="lede">
+      六个包按依赖深度排成四行：上层只依赖下层，跨层运行期无环，唯一一条回环（scope ⇄ verify 的软断言账本）双向都走函数内惰性导入。
+      全包只有 engine 与 adapter 能碰 Playwright，而且这两层互不引用——它们是并列的两个终端，不是上下级。连线上的符号名就是跨包真正被调用的接口面。
+    </p>
+
+    <svg viewBox="0 0 1000 664" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="dependencies-title dependencies-desc">
+      <title id="dependencies-title">ui_ops 包依赖与跨层调用</title>
+      <desc id="dependencies-desc">Ranked dependency graph of the ui_ops package: six layer packages ranked by dependency depth, eight runtime cross-package edges labelled with the symbols they carry, adapter as the highest fan-in hub with four dependents, and one lazy back-edge cycle between scope and verify.</desc>
+      <defs>
+        <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+        </marker>
+        <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#eb6c36"/>
+        </marker>
+      </defs>
+
+      <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+      <!-- Rank labels (left margin) -->
+      <text x="40" y="140" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">RANK 0</text>
+      <text x="40" y="280" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">RANK 1</text>
+      <text x="40" y="420" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">RANK 2</text>
+      <text x="40" y="560" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">RANK 3</text>
+
+      <!-- Connectors drawn before the boxes -->
+      <!-- ui -> adapter (12 symbols, left lane x=120, enters adapter's left edge) -->
+      <path d="M 380,138 H 132 Q 120,138 120,150 V 562 Q 120,574 132,574 H 380" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+      <!-- verify -> adapter (expectations, left lane x=160, enters adapter's left edge) -->
+      <path d="M 220,430 H 172 Q 160,430 160,442 V 522 Q 160,534 172,534 H 380" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+      <!-- scope -> verify (SoftAssertions, lazy) -->
+      <path d="M 440,320 V 340 Q 440,348 432,348 H 348 Q 340,348 340,356 V 376" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+      <!-- scope -> evidence (collect / attach_evidence) -->
+      <path d="M 560,320 V 340 Q 560,348 568,348 H 652 Q 660,348 660,356 V 376" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+      <!-- scope -> adapter (Context / PageHandle / waits, mid lane x=490, hopped by verify->evidence) -->
+      <path d="M 490,320 V 516" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+      <!-- scope -> engine (Context / PageHandle / ResponseWaiter / events, right lane x=860) -->
+      <path d="M 620,278 H 848 Q 860,278 860,290 V 516" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+      <!-- verify -> evidence (Reporter / NullReporter, same rank, hop over the mid lane at x=490) -->
+      <path d="M 460,418 H 482 a 8,8 0 0,1 16,0 H 540" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+      <!-- evidence -> adapter (locator.match_count / match_texts) -->
+      <path d="M 580,460 V 516" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+      <!-- verify -> scope (to_scope, lazy) — the one marked back-edge -->
+      <path d="M 220,396 H 152 Q 140,396 140,384 V 290 Q 140,278 152,278 H 380" fill="none" stroke="#eb6c36" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-accent)"/>
+      <rect x="160" y="392" width="44" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="182" y="400" fill="#eb6c36" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em" text-anchor="middle">CYCLE</text>
+
+      <!-- Edge labels -->
+      <text x="196" y="128" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">TargetSpec · locator · actions</text>
+      <text x="436" y="340" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">SoftAssertions (lazy)</text>
+      <text x="566" y="340" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">collect · attach_evidence</text>
+      <text x="484" y="508" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">Context · PageHandle</text>
+      <text x="588" y="508" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">match_count · match_texts</text>
+      <text x="700" y="268" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">ResponseWaiter · events</text>
+      <text x="500" y="428" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace">Reporter</text>
+      <text x="152" y="480" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">expectations</text>
+
+      <!-- ui/ · L5 -->
+      <rect x="380" y="96" width="240" height="84" fill="#f5f5f5"/>
+      <rect x="380" y="96" width="240" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="392" y="108" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="406" y="116" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">L5</text>
+      <rect x="580" y="108" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="594" y="116" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">0 IN</text>
+      <text x="392" y="134" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">ui/ · 声明式界面</text>
+      <text x="392" y="154" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">声明页面结构，产出定位结果</text>
+      <text x="392" y="170" fill="#7a8399" font-size="9" font-family="'Geist Mono', monospace">1,430 LOC · 4 MODULES</text>
+
+      <!-- scope/ · L4 -->
+      <rect x="380" y="236" width="240" height="84" fill="#f5f5f5"/>
+      <rect x="380" y="236" width="240" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="392" y="248" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="406" y="256" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">L4</text>
+      <rect x="580" y="248" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="594" y="256" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">1 IN</text>
+      <text x="392" y="274" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">scope/ · 页面权威</text>
+      <text x="392" y="294" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">导航 · 等待 · 重试 · 登记表</text>
+      <text x="392" y="310" fill="#7a8399" font-size="9" font-family="'Geist Mono', monospace">2,398 LOC · 10 MODULES</text>
+
+      <!-- verify/ · L3 -->
+      <rect x="220" y="376" width="240" height="84" fill="#f5f5f5"/>
+      <rect x="220" y="376" width="240" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="232" y="388" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="246" y="396" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">L3</text>
+      <rect x="420" y="388" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="434" y="396" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">1 IN</text>
+      <text x="232" y="414" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">verify/ · 断言</text>
+      <text x="232" y="434" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">断言与软断言账本</text>
+      <text x="232" y="450" fill="#7a8399" font-size="9" font-family="'Geist Mono', monospace">831 LOC · 2 MODULES</text>
+
+      <!-- evidence/ · L2 -->
+      <rect x="540" y="376" width="240" height="84" fill="#f5f5f5"/>
+      <rect x="540" y="376" width="240" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="552" y="388" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="566" y="396" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">L2</text>
+      <rect x="740" y="388" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="754" y="396" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">2 IN</text>
+      <text x="552" y="414" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">evidence/ · 取证</text>
+      <text x="552" y="434" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">失败当场取证，后端可换</text>
+      <text x="552" y="450" fill="#7a8399" font-size="9" font-family="'Geist Mono', monospace">1,379 LOC · 7 MODULES</text>
+
+      <!-- adapter/ · L1 (highest fan-in) -->
+      <rect x="380" y="516" width="240" height="84" fill="#f5f5f5"/>
+      <rect x="380" y="516" width="240" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="392" y="528" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="406" y="536" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">L1</text>
+      <rect x="580" y="528" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="594" y="536" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">4 IN</text>
+      <text x="392" y="554" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">adapter/ · 原生翻译</text>
+      <text x="392" y="574" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">原生对象译成纯数据原语</text>
+      <text x="392" y="590" fill="#7a8399" font-size="9" font-family="'Geist Mono', monospace">1,436 LOC · 6 MODULES · PLAYWRIGHT</text>
+
+      <!-- engine/ · L0 -->
+      <rect x="740" y="516" width="240" height="84" fill="#f5f5f5"/>
+      <rect x="740" y="516" width="240" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="752" y="528" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="766" y="536" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">L0</text>
+      <rect x="940" y="528" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="954" y="536" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">1 IN</text>
+      <text x="752" y="554" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">engine/ · 编排</text>
+      <text x="752" y="574" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">起停 · 装配 · 策略 · 档位</text>
+      <text x="752" y="590" fill="#7a8399" font-size="9" font-family="'Geist Mono', monospace">5,589 LOC · 20 MODULES · PLAYWRIGHT</text>
+
+      <!-- Legend -->
+      <rect x="40" y="618" width="16" height="12" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <text x="64" y="628" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">包（内部层）</text>
+      <line x1="200" y1="624" x2="228" y2="624" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+      <text x="236" y="628" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">跨层运行期调用（箭头指向被依赖方）</text>
+      <line x1="536" y1="624" x2="564" y2="624" stroke="#eb6c36" stroke-width="1.2" stroke-dasharray="5,4"/>
+      <text x="572" y="628" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif">回环（唯一一条，函数内惰性）</text>
+      <text x="812" y="628" fill="#7a8399" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', sans-serif" font-style="italic">5 条纯标注边未画</text>
+    </svg>
+
+    <p class="caption">
+      节点右上角徽标是 fan-in（有多少个包依赖它）——adapter 4 in 是这张图的结构主角；L1/L0 两层都没有内部出边，是依赖图的底。
+      边上的符号名按 AST 扫描的 import 面统计（含函数体内导入，不豁免）；另有 5 条只写在 TYPE_CHECKING 块里的标注引用没有画入图中（其中 scope→verify 的运行期那一条是惰性边，已画出），见下表。
+    </p>
+
+    <table class="deps">
+      <thead>
+        <tr>
+          <th>层</th>
+          <th>包 · 作用</th>
+          <th>对外提供（被其他包引用）</th>
+          <th>依赖使用（跨包符号）</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="lvl">L5</td>
+          <td><b>ui/</b><span class="role">声明式界面：View 描述页面结构，Element / ElementList 承载定位结果，把「要找什么」译成 adapter 的原语</span></td>
+          <td><span class="sym">View</span>（只被 scope 以纯标注引用，运行期无入边 → 0 in）</td>
+          <td><b>adapter</b> 12 个：<span class="sym">TargetSpec</span> <span class="sym">SelectorSpec</span> <span class="sym">FindStep</span> <span class="sym">FilterStep</span> <span class="sym">IndexStep</span> <span class="sym">FrameSpec</span> <span class="sym">FrameStep</span> <span class="sym">OpContext</span> <span class="sym">validate_has_target</span> <span class="sym">actions</span> <span class="sym">locator</span> <span class="sym">waits</span><br><b>scope</b>：仅 <span class="sym">TYPE_CHECKING</span>（<span class="sym">Scope</span>，ui/element.py 只用于类型标注）</td>
+        </tr>
+        <tr>
+          <td class="lvl">L4</td>
+          <td><b>scope/</b><span class="role">页面权威：导航 / 等待 / 重试 / 登记表 / 软断言账本，全包唯一持有 engine.Context 的地方</span></td>
+          <td><span class="sym">Scope</span> <span class="sym">to_scope</span>（to_scope 被 verify 以函数内惰性导入引用）</td>
+          <td>
+            <b>engine</b> 运行期 5 个：<span class="sym">Context</span> <span class="sym">PageHandle</span> <span class="sym">ResponseWaiter</span> <span class="sym">DialogOpened</span> <span class="sym">DownloadStarted</span><br>
+            <b>engine</b> 纯标注 9 个：<span class="sym">Engine</span> <span class="sym">Timeouts</span> <span class="sym">Clock</span> <span class="sym">DialogHandle</span> <span class="sym">DownloadHandle</span> <span class="sym">PageError</span> <span class="sym">ConsoleMessage</span> <span class="sym">Context</span> <span class="sym">PageHandle</span><br>
+            <b>adapter</b>：<span class="sym">OpContext</span> <span class="sym">waits</span>（waits 走函数内导入，scope/scope.py:517）<br>
+            <b>evidence</b>：<span class="sym">Reporter</span> <span class="sym">NullReporter</span> <span class="sym">collect</span> <span class="sym">attach_evidence</span>（纯标注 <span class="sym">EvidenceBundle</span>）<br>
+            <b>verify</b>：<span class="sym">SoftAssertions</span>（函数内惰性构造，scope/evidence.py:107 → 回环的一半）
+          </td>
+        </tr>
+        <tr>
+          <td class="lvl">L3</td>
+          <td><b>verify/</b><span class="role">断言层：Check 把失败定形并交证据；SoftAssertions 账本挂在 scope 上</span></td>
+          <td><span class="sym">SoftAssertions</span>（被 scope 惰性引用）；<span class="sym">Check</span> <span class="sym">check</span> 经公共面导出</td>
+          <td>
+            <b>adapter</b>：<span class="sym">OpContext</span> <span class="sym">expectations</span>（verify/check.py:30 导入，:561 调 expectations.apply 做超时断言）<br>
+            <b>evidence</b>：<span class="sym">Reporter</span> <span class="sym">NullReporter</span>（失败时经 _attach_evidence 交证据，:744）<br>
+            <b>scope</b>：<span class="sym">to_scope</span>（函数内惰性，:785 → 回环的另一半）<br>
+            <b>polling</b>（根）：<span class="sym">poll_until</span> <span class="sym">condition</span>（:34-35，全包唯一的轮询循环）
+          </td>
+        </tr>
+        <tr>
+          <td class="lvl">L2</td>
+          <td><b>evidence/</b><span class="role">取证层：失败当场取证，采集策略与报告后端（Allure 等）可替换</span></td>
+          <td><span class="sym">Reporter</span> <span class="sym">NullReporter</span> <span class="sym">collect</span> <span class="sym">attach_evidence</span> <span class="sym">EvidenceBundle</span></td>
+          <td><b>adapter</b>：<span class="sym">locator</span> —— collector.py:171-172 只用 <span class="sym">match_count</span> / <span class="sym">match_texts</span> 两个纯数据原语，包在 <span class="sym">_safe()</span> 里把失败降级成 warning</td>
+        </tr>
+        <tr>
+          <td class="lvl">L1</td>
+          <td><b>adapter/</b><span class="role">原生翻译：把 Playwright 原生对象译成纯数据原语，就地拆封。不 import engine，也不被 engine import —— 与 engine 并列的两个终端</span></td>
+          <td><span class="sym">OpContext</span> <span class="sym">TargetSpec</span> <span class="sym">SelectorSpec</span> <span class="sym">FrameSpec</span> <span class="sym">FindStep</span> <span class="sym">FilterStep</span> <span class="sym">IndexStep</span> <span class="sym">FrameStep</span> <span class="sym">validate_has_target</span> <span class="sym">actions</span> <span class="sym">locator</span> <span class="sym">waits</span> <span class="sym">expectations</span> <span class="sym">translate</span></td>
+          <td>无内部包依赖（0 条包间边）；只 import playwright，外加中立叶子 <span class="sym">units.ms</span>（translate.py:72）与 <span class="sym">errors</span></td>
+        </tr>
+        <tr>
+          <td class="lvl">L0</td>
+          <td><b>engine/</b><span class="role">编排层：起停 / 装配 / 策略 / 档位 / 选项 / 事件与网络环，Context 与 PageHandle 的所有者</span></td>
+          <td><span class="sym">Engine</span> <span class="sym">EngineOptions</span> <span class="sym">ContextOptions</span> <span class="sym">Context</span> <span class="sym">PageHandle</span> <span class="sym">ResourceStack</span> <span class="sym">Timeouts</span> <span class="sym">Clock</span> <span class="sym">DialogOpened</span> <span class="sym">DownloadStarted</span> <span class="sym">ResponseWaiter</span> <span class="sym">ConsoleMessage</span> <span class="sym">PageError</span></td>
+          <td>无内部包依赖 —— 依赖图的底；反过来看它是被引用最多的一层（scope 一个包就引了 12 个符号），选项 / 档位 / 策略三张注册表都是 MappingProxyType 只读视图</td>
+        </tr>
+        <tr>
+          <td class="lvl">根</td>
+          <td><b>pytest_plugin/ + 各 __init__.py</b><span class="role">组装根：夹具阶梯 + 公共面。因为认识所有层，所以显式豁免分层规则</span></td>
+          <td>pytest 面 25 个：<span class="sym">po_options</span> <span class="sym">po_engine</span> <span class="sym">po_scope</span> <span class="sym">po_current</span> <span class="sym">create_engine</span> <span class="sym">get_evidence</span> <span class="sym">pytest_addoption</span> …；公共面 33 个名字（<span class="sym">ui_ops.__init__.__all__</span>）</td>
+          <td>全部六个包。<span class="sym">DEPENDENCY_EXEMPT_MODULES</span> 按目录豁免（<span class="sym">__init__.py</span> 与 <span class="sym">pytest_plugin/</span>），所以插件里新增子模块不用回来改依赖表</td>
+        </tr>
+        <tr>
+          <td class="lvl">叶子</td>
+          <td><b>units.py · polling.py · errors.py · ocr.py</b><span class="role">四个中立叶子：秒↔毫秒换算 / 唯一轮询循环 / 异常层次 / 验证码接缝</span></td>
+          <td>被全包引用（不属于任何一层，也不参与分层排序）</td>
+          <td>
+            <span class="sym">units.ms</span> ← engine（assembly:39 · context:30 · page:27）+ adapter（translate:72），全包唯一换算点<br>
+            <span class="sym">polling</span> ← scope（scope:65 · waits:35-36）+ verify（check:34-35）+ 公共面 <span class="sym">Predicate</span><br>
+            <span class="sym">errors</span> ← 20 多个模块，几乎每个文件都 import<br>
+            <span class="sym">ocr</span> ← scope（captcha:30）+ ui_ops 根（:49，<span class="sym">captcha_available</span>）。它们不 import 任何内部模块，所以谁依赖它们都不成环
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="cards">
+      <div class="card">
+        <h2>典型调用链</h2>
+        <ol>
+          <li><b>定位与操作</b>：<span class="sym">ui.Element</span> → <span class="sym">adapter.locator.resolve(page.raw, spec)</span>（ui/element.py:68 / 94 / 255），拿到 raw locator 后交给 <span class="sym">adapter.actions</span>；<span class="sym">page.raw</span> 是 engine 的 PageHandle 拆封出来的原生对象。</li>
+          <li><b>断言与取证</b>：<span class="sym">verify.Check</span> → <span class="sym">adapter.expectations.apply(...)</span>（verify/check.py:561）；失败时走 scope 侧的 <span class="sym">collect()</span>（scope/evidence.py:196）→ <span class="sym">evidence.attach_evidence(reporter, bundle)</span>（:208），由 Reporter 落盘。</li>
+          <li><b>等待</b>：<span class="sym">scope.Scope</span> / <span class="sym">scope.waits</span> → <span class="sym">adapter.waits</span>（scope/waits.py:31、scope/scope.py:517），adapter 内部再调 <span class="sym">expectations.apply</span>（adapter/waits.py:83）；轮询本身统一走 <span class="sym">polling.poll_until</span>，scope 与 verify 共用同一份循环。</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h2>边界与例外</h2>
+        <ul>
+          <li><span class="dot"></span><b>Playwright 边界</b>：只有 engine 与 adapter 能 import playwright（AST 断言），其余层只见纯数据。</li>
+          <li><span class="dot"></span><b>两个终端</b>：adapter 不 import engine，engine 也不 import adapter —— 分层表里的上下关系只是「允许方向」，真实调用是零。</li>
+          <li><span class="dot"></span><b>唯一回环</b>：scope ⇄ verify 双向都走函数内惰性导入（软断言账本），已登记在 <span class="sym">INTENTIONAL_MUTUAL_DEPENDENCIES</span>，是这张图里唯一允许的上向边。</li>
+          <li><span class="dot"></span><b>纯标注 5 条</b>：scope→engine / scope→evidence / scope→ui / scope→verify / ui→scope —— 这 5 条引用只写在 <span class="sym">TYPE_CHECKING</span> 块里，运行期不执行；其中 scope→verify 在运行期另有已画出的那条函数内惰性边，scope ↔ ui 则是两个方向都只有标注。</li>
+          <li><span class="dot"></span><b>组装根豁免</b>：pytest_plugin/ 与各 __init__.py 认识所有层，因此按目录豁免分层规则，不参与成环判定。</li>
+        </ul>
+      </div>
+    </div>
+
+    <footer>
+      UI_OPS/ · 14,998 LOC · 62 MODULES · 7 PACKAGES · PLAYWRIGHT 1.62.0 · 2026-09-25<br>
+      <span>依赖数据：AST 扫描 base/ui_ops/ui_ops/；权威表 base/ui_ops/tests/test_architecture.py 的 LAYER_DEPENDENCIES / TYPE_ONLY_DEPENDENCIES / INTENTIONAL_MUTUAL_DEPENDENCIES。</span>
+    </footer>
+  </div>
+</body>
+</html>
